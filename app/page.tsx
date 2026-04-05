@@ -1,65 +1,224 @@
-import Image from "next/image";
+"use client";
+
+import { useState } from "react";
+
+type Format = "keepachangelog" | "blogpost" | "tweet";
+
+const FORMATS: { value: Format; label: string; description: string }[] = [
+  {
+    value: "keepachangelog",
+    label: "Keep a Changelog",
+    description: "Structured changelog with Added/Changed/Fixed sections",
+  },
+  {
+    value: "blogpost",
+    label: "Blog Post",
+    description: "Short release announcement with friendly tone",
+  },
+  {
+    value: "tweet",
+    label: "Tweet Thread",
+    description: "3–5 tweets to announce on social media",
+  },
+];
+
+const PLACEHOLDER = `Paste your git diff or commit list here.
+
+Examples:
+  git diff v1.2.0..HEAD
+  git log v1.2.0..HEAD --oneline
+  git log --pretty=format:"%h %s" v1.2.0..HEAD`;
 
 export default function Home() {
+  const [input, setInput] = useState("");
+  const [format, setFormat] = useState<Format>("keepachangelog");
+  const [result, setResult] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  async function handleGenerate() {
+    if (!input.trim()) {
+      setError("Please paste a git diff or commit list first.");
+      return;
+    }
+    setLoading(true);
+    setError("");
+    setResult("");
+    setCopied(false);
+
+    try {
+      const res = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ input, format }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Something went wrong. Please try again.");
+      } else {
+        setResult(data.result);
+      }
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleCopy() {
+    if (!result) return;
+    try {
+      await navigator.clipboard.writeText(result);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      const el = document.createElement("textarea");
+      el.value = result;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand("copy");
+      document.body.removeChild(el);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <div className="min-h-screen bg-zinc-950 text-zinc-100">
+      {/* Header */}
+      <header className="border-b border-zinc-800 px-6 py-4">
+        <div className="max-w-4xl mx-auto flex items-center gap-3">
+          <span className="text-2xl">📝</span>
+          <div>
+            <h1 className="text-lg font-semibold leading-none">
+              AI Changelog Writer
+            </h1>
+            <p className="text-xs text-zinc-500 mt-0.5">
+              Paste a git diff → get a polished changelog
+            </p>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-4xl mx-auto px-6 py-8 space-y-6">
+        {/* Format selector */}
+        <div>
+          <label className="block text-sm font-medium text-zinc-400 mb-2">
+            Output format
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {FORMATS.map((f) => (
+              <button
+                key={f.value}
+                onClick={() => setFormat(f.value)}
+                className={`text-left px-4 py-3 rounded-lg border transition-colors ${
+                  format === f.value
+                    ? "border-violet-500 bg-violet-500/10 text-violet-300"
+                    : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500"
+                }`}
+              >
+                <div className="font-medium text-sm">{f.label}</div>
+                <div className="text-xs text-zinc-500 mt-0.5">
+                  {f.description}
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Input area */}
+        <div>
+          <label className="block text-sm font-medium text-zinc-400 mb-2">
+            Git diff or commit list
+          </label>
+          <textarea
+            value={input}
+            onChange={(e) => {
+              setInput(e.target.value);
+              if (error) setError("");
+            }}
+            placeholder={PLACEHOLDER}
+            rows={12}
+            className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm font-mono text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500 resize-y"
+          />
+          <p className="text-xs text-zinc-600 mt-1">
+            {input.length > 0 ? `${input.length.toLocaleString()} characters` : ""}
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+
+        {/* Error */}
+        {error && (
+          <div className="rounded-lg border border-red-800 bg-red-950/40 px-4 py-3 text-sm text-red-400">
+            {error}
+          </div>
+        )}
+
+        {/* Generate button */}
+        <button
+          onClick={handleGenerate}
+          disabled={loading}
+          className="w-full sm:w-auto px-6 py-3 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:bg-violet-800 disabled:cursor-not-allowed text-white font-medium text-sm transition-colors flex items-center gap-2"
+        >
+          {loading ? (
+            <>
+              <svg
+                className="animate-spin h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+              >
+                <circle
+                  className="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                />
+                <path
+                  className="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8v8H4z"
+                />
+              </svg>
+              Generating…
+            </>
+          ) : (
+            <>✨ Generate changelog</>
+          )}
+        </button>
+
+        {/* Result */}
+        {result && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="block text-sm font-medium text-zinc-400">
+                Result
+              </label>
+              <button
+                onClick={handleCopy}
+                className={`text-xs px-3 py-1.5 rounded-md border transition-colors font-medium ${
+                  copied
+                    ? "border-green-700 bg-green-900/40 text-green-400"
+                    : "border-zinc-700 bg-zinc-800 text-zinc-300 hover:border-zinc-500"
+                }`}
+              >
+                {copied ? "✓ Copied!" : "Copy"}
+              </button>
+            </div>
+            <pre className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-4 text-sm text-zinc-200 overflow-auto whitespace-pre-wrap font-mono leading-relaxed">
+              {result}
+            </pre>
+          </div>
+        )}
       </main>
+
+      {/* Footer */}
+      <footer className="border-t border-zinc-800 px-6 py-4 mt-12">
+        <div className="max-w-4xl mx-auto text-xs text-zinc-600 text-center">
+          Powered by Claude · No data stored
+        </div>
+      </footer>
     </div>
   );
 }
